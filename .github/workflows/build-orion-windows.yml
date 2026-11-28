@@ -63,9 +63,11 @@ jobs:
             & "$env:USERPROFILE\vcpkg\bootstrap-vcpkg.bat"
           }
           echo "VCPKG_ROOT=$env:USERPROFILE\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Push-Location "$env:USERPROFILE\vcpkg"
           $pkgs = @('libvpx:x64-windows-static','libyuv:x64-windows-static','opus:x64-windows-static','aom:x64-windows-static')
-          & "$env:USERPROFILE\vcpkg\vcpkg.exe" install $pkgs
-
+          & .\vcpkg.exe install $pkgs
+          Pop-Location
+          
       - name: 8. Baixar Sciter DLL e preparar compilação Windows
         run: |
           New-Item -ItemType Directory -Force -Path target\release | Out-Null
@@ -74,6 +76,7 @@ jobs:
 
       - name: 9. Compilar executável Windows x64 (Release)
         env:
+          VCPKG_DEFAULT_TRIPLET: x64-windows-static
           VCPKG_ROOT: ${{ env.USERPROFILE }}\vcpkg
           LIBCLANG_PATH: "C:\Program Files\LLVM\bin"
         run: |
