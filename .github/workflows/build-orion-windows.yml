@@ -1,0 +1,101 @@
+name: Build Suporte Orion Tecnologia (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'orion_branding/**'
+      - '.github/workflows/build-orion-windows.yml'
+
+permissions:
+  contents: write
+
+env:
+  APP_EXE_NAME: "Suporte Órion Tecnologia"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-orion-windows:
+    name: Compilar Suporte Órion Tecnologia (.exe Windows x64)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: 1. Checkout do código-fonte e submódulos (hbb_common)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: 2. Configurar Python 3 e aplicar marca Suporte Órion Tecnologia
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. Executar script de customização (Logo, Ícones e Nome)
+        run: |
+          python orion_branding/customize_orion.py
+
+      - name: 4. Configurar Rust Toolchain (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: 5. Instalar LLVM/Clang (necessário para bindgen)
+        run: |
+          choco install -y llvm --version=15.0.2 --allow-downgrade
+          echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: 6. Cache de dependências vcpkg
+        id: cache-vcpkg
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.USERPROFILE }}\vcpkg
+          key: vcpkg-win64-orion-v1
+
+      - name: 7. Instalar bibliotecas C/C++ via vcpkg (libvpx, libyuv, opus, aom)
+        run: |
+          if (!(Test-Path "$env:USERPROFILE\vcpkg\vcpkg.exe")) {
+            git clone https://github.com/microsoft/vcpkg "$env:USERPROFILE\vcpkg"
+            & "$env:USERPROFILE\vcpkg\bootstrap-vcpkg.bat"
+          }
+          echo "VCPKG_ROOT=$env:USERPROFILE\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $pkgs = @('libvpx:x64-windows-static','libyuv:x64-windows-static','opus:x64-windows-static','aom:x64-windows-static')
+          & "$env:USERPROFILE\vcpkg\vcpkg.exe" install $pkgs
+
+      - name: 8. Baixar Sciter DLL e preparar compilação Windows
+        run: |
+          New-Item -ItemType Directory -Force -Path target\release | Out-Null
+          Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.win/x64/sciter.dll -OutFile target\release\sciter.dll
+          Copy-Item target\release\sciter.dll . -Force
+
+      - name: 9. Compilar executável Windows x64 (Release)
+        env:
+          VCPKG_ROOT: ${{ env.USERPROFILE }}\vcpkg
+          LIBCLANG_PATH: "C:\Program Files\LLVM\bin"
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: 10. Preparar pacote executável "Suporte Órion Tecnologia.exe"
+        run: |
+          New-Item -ItemType Directory -Force -Path dist_orion | Out-Null
+          $builtExe = "target\x86_64-pc-windows-msvc\release\rustdesk.exe"
+          if (Test-Path $builtExe) {
+            Copy-Item $builtExe "dist_orion\Suporte Órion Tecnologia.exe"
+            Copy-Item target\release\sciter.dll "dist_orion\sciter.dll"
+          } else {
+            Write-Error "Executável não encontrado em $builtExe"
+            exit 1
+          }
+
+      - name: 11. Publicar Executável na aba Artifacts do GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: Suporte-Orion-Tecnologia-Windows-x64
+          path: |
+            dist_orion\Suporte Órion Tecnologia.exe
+            dist_orion\sciter.dll
+          retention-days: 90
