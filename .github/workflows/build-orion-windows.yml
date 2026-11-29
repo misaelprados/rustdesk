@@ -18,7 +18,11 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  build-bridge:
+    uses: ./.github/workflows/bridge.yml
+    
   build-orion-windows:
+    needs: build-bridge
     name: Compilar Suporte Órion Tecnologia (Flutter Windows x64)
     runs-on: windows-2022
     defaults:
@@ -117,20 +121,12 @@ jobs:
           & .\vcpkg.exe install $pkgs
           Pop-Location
 
-      - name: 10. Gerar Flutter-Rust Bridge (bridge_generated.rs e generated_bridge.dart)
-        run: |
-          rustup toolchain install nightly --profile minimal --component rustfmt
-          cargo install cargo-expand --locked
-          cargo install flutter_rust_bridge_codegen --version ${{ steps.versions.outputs.bridge_version }} --features uuid --locked
-          dart pub global activate ffigen --version 8.0.2
-          $env:PATH = "$env:LOCALAPPDATA\Pub\Cache\bin;$env:PATH"
-          Push-Location flutter
-          flutter pub get
-          $env:RUSTUP_TOOLCHAIN = "nightly"
-          flutter_rust_bridge_codegen --rust-input ../src/flutter_ffi.rs --dart-output ./lib/generated_bridge.dart --llvm-path "$env:LLVM_ROOT"
-          Remove-Item Env:\RUSTUP_TOOLCHAIN
-          Pop-Location
-          
+      - name: 10. Baixar Flutter-Rust Bridge (bridge-artifact)
+        uses: actions/download-artifact@v4  
+        with:
+          name: bridge-artifact
+          path: .
+    
       - name: 11. Compilar cliente Flutter Windows x64 completo + empacotamento portátil (.exe único)
         env:
           VCPKG_ROOT: C:\vcpkg
