@@ -44,30 +44,39 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: 5. Instalar LLVM/Clang (necessário para bindgen)
+      - name: 5. Localizar ou instalar LLVM/Clang (libclang.dll para bindgen)
         run: |
-          choco install -y llvm --version=15.0.2 --allow-downgrade
-          echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $libclang = Get-ChildItem -Path "C:\Program Files\LLVM", "C:\Program Files\Microsoft Visual Studio" -Filter "libclang.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$libclang) {
+            choco install -y llvm --force
+            $libclang = Get-ChildItem -Path "C:\Program Files\LLVM" -Filter "libclang.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (!$libclang) {
+            Write-Error "libclang.dll não encontrado após instalação do LLVM"
+            exit 1
+          }
+          Write-Host "Encontrado libclang.dll em: $($libclang.DirectoryName)"
+          echo "LIBCLANG_PATH=$($libclang.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: 6. Cache de dependências vcpkg
         id: cache-vcpkg
         uses: actions/cache@v4
         with:
-          path: ${{ env.USERPROFILE }}\vcpkg
-          key: vcpkg-win64-orion-v1
+          path: C:\vcpkg\installed
+          key: vcpkg-win64-orion-v2
 
       - name: 7. Instalar bibliotecas C/C++ via vcpkg (libvpx, libyuv, opus, aom)
         run: |
-          if (!(Test-Path "$env:USERPROFILE\vcpkg\vcpkg.exe")) {
-            git clone https://github.com/microsoft/vcpkg "$env:USERPROFILE\vcpkg"
-            & "$env:USERPROFILE\vcpkg\bootstrap-vcpkg.bat"
+          if (!(Test-Path "C:\vcpkg\vcpkg.exe")) {
+            git clone https://github.com/microsoft/vcpkg C:\vcpkg
+            & "C:\vcpkg\bootstrap-vcpkg.bat"
           }
-          echo "VCPKG_ROOT=$env:USERPROFILE\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
-          Push-Location "$env:USERPROFILE\vcpkg"
+          echo "VCPKG_ROOT=C:\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Push-Location "C:\vcpkg"
           $pkgs = @('libvpx:x64-windows-static','libyuv:x64-windows-static','opus:x64-windows-static','aom:x64-windows-static')
           & .\vcpkg.exe install $pkgs
           Pop-Location
-          
+
       - name: 8. Baixar Sciter DLL e preparar compilação Windows
         run: |
           New-Item -ItemType Directory -Force -Path target\release | Out-Null
@@ -76,10 +85,10 @@ jobs:
 
       - name: 9. Compilar executável Windows x64 (Release)
         env:
+          VCPKG_ROOT: C:\vcpkg
           VCPKG_DEFAULT_TRIPLET: x64-windows-static
-          VCPKG_ROOT: ${{ env.USERPROFILE }}\vcpkg
-          LIBCLANG_PATH: "C:\Program Files\LLVM\bin"
         run: |
+          Write-Host "LIBCLANG_PATH=$env:LIBCLANG_PATH | VCPKG_ROOT=$env:VCPKG_ROOT"
           cargo build --release --target x86_64-pc-windows-msvc
 
       - name: 10. Preparar pacote executável "Suporte Órion Tecnologia.exe"
