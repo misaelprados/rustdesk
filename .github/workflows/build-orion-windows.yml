@@ -126,10 +126,10 @@ jobs:
           $env:PATH = "$env:LOCALAPPDATA\Pub\Cache\bin;$env:PATH"
           Push-Location flutter
           flutter pub get
-          Pop-Location
           $env:RUSTUP_TOOLCHAIN = "nightly"
-          flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --llvm-path "$env:LLVM_ROOT"
+          flutter_rust_bridge_codegen --rust-input ../src/flutter_ffi.rs --dart-output ./lib/generated_bridge.dart --llvm-path "$env:LLVM_ROOT"
           Remove-Item Env:\RUSTUP_TOOLCHAIN
+          Pop-Location
           
       - name: 11. Compilar cliente Flutter Windows x64 completo + empacotamento portátil (.exe único)
         env:
