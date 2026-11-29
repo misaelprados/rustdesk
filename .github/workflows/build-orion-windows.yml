@@ -19,7 +19,7 @@ env:
 
 jobs:
   build-orion-windows:
-    name: Compilar Suporte Órion Tecnologia (.exe Windows x64)
+    name: Compilar Suporte Órion Tecnologia (Flutter Windows x64)
     runs-on: windows-2022
     defaults:
       run:
@@ -30,21 +30,59 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 2. Configurar Python 3 e aplicar marca Suporte Órion Tecnologia
+      - name: 2. Configurar Python 3 (com alias python3)
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: 3. Executar script de customização (Logo, Ícones e Nome)
+      - name: 3. Garantir comando python3 e detectar versões do Flutter e Bridge
+        id: versions
+        run: |
+          $pyPath = (Get-Command python).Source
+          $pyDir = Split-Path $pyPath
+          if (!(Test-Path "$pyDir\python3.exe")) {
+            Copy-Item $pyPath "$pyDir\python3.exe" -Force
+          }
+          $fbContent = Get-Content ".github\workflows\flutter-build.yml" -Raw
+          $flutterVer = "3.22.3"
+          if ($fbContent -match 'flutter-version["\x27]?\s*[:=]\s*["\x27]?(\d+\.\d+\.\d+)') {
+            $flutterVer = $Matches[1]
+          }
+          $brContent = Get-Content ".github\workflows\bridge.yml" -Raw
+          $bridgeVer = "1.82.6"
+          if ($brContent -match 'flutter_rust_bridge_codegen[^0-9\r\n]*(\d+\.\d+\.\d+)') {
+            $bridgeVer = $Matches[1]
+          }
+          Write-Host "Flutter version: $flutterVer | Bridge version: $bridgeVer"
+          echo "flutter_version=$flutterVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          echo "bridge_version=$bridgeVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: 4. Aplicar identidade visual e ícones Suporte Órion Tecnologia
         run: |
           python orion_branding/customize_orion.py
+          if (Test-Path "res\icon.ico") {
+            Copy-Item "res\icon.ico" "flutter\windows\runner\resources\app_icon.ico" -Force
+            Copy-Item "res\icon.ico" "res\tray-icon.ico" -Force
+          } elseif (Test-Path "orion_branding\app_icon_simbolo_compacto.ico") {
+            Copy-Item "orion_branding\app_icon_simbolo_compacto.ico" "res\icon.ico" -Force
+            Copy-Item "orion_branding\app_icon_simbolo_compacto.ico" "res\tray-icon.ico" -Force
+            Copy-Item "orion_branding\app_icon_simbolo_compacto.ico" "flutter\windows\runner\resources\app_icon.ico" -Force
+          }
+          Get-Item "res\icon.ico", "flutter\windows\runner\resources\app_icon.ico" | Select-Object FullName, Length
 
-      - name: 4. Configurar Rust Toolchain (x86_64-pc-windows-msvc)
+      - name: 5. Configurar Rust Toolchain (x86_64-pc-windows-msvc)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: 5. Localizar ou instalar LLVM/Clang (libclang.dll para bindgen)
+      - name: 6. Configurar Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.versions.outputs.flutter_version }}
+          channel: 'stable'
+          cache: true
+
+      - name: 7. Localizar ou instalar LLVM/Clang (libclang.dll para bindgen e ffigen)
         run: |
           $libclang = Get-ChildItem -Path "C:\Program Files\LLVM", "C:\Program Files\Microsoft Visual Studio" -Filter "libclang.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (!$libclang) {
@@ -52,20 +90,22 @@ jobs:
             $libclang = Get-ChildItem -Path "C:\Program Files\LLVM" -Filter "libclang.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           }
           if (!$libclang) {
-            Write-Error "libclang.dll não encontrado após instalação do LLVM"
+            Write-Error "libclang.dll não encontrado"
             exit 1
           }
-          Write-Host "Encontrado libclang.dll em: $($libclang.DirectoryName)"
-          echo "LIBCLANG_PATH=$($libclang.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $llvmBin = $libclang.DirectoryName
+          $llvmRoot = Split-Path $llvmBin -Parent
+          Write-Host "LIBCLANG_PATH=$llvmBin | LLVM_ROOT=$llvmRoot"
+          echo "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          echo "LLVM_ROOT=$llvmRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: 6. Cache de dependências vcpkg
-        id: cache-vcpkg
+      - name: 8. Cache de dependências vcpkg
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
           key: vcpkg-win64-orion-v2
 
-      - name: 7. Instalar bibliotecas C/C++ via vcpkg (libvpx, libyuv, opus, aom)
+      - name: 9. Instalar bibliotecas C/C++ via vcpkg (libvpx, libyuv, opus, aom)
         run: |
           if (!(Test-Path "C:\vcpkg\vcpkg.exe")) {
             git clone https://github.com/microsoft/vcpkg C:\vcpkg
@@ -77,37 +117,36 @@ jobs:
           & .\vcpkg.exe install $pkgs
           Pop-Location
 
-      - name: 8. Baixar Sciter DLL e preparar compilação Windows
+      - name: 10. Gerar Flutter-Rust Bridge (bridge_generated.rs e generated_bridge.dart)
         run: |
-          New-Item -ItemType Directory -Force -Path target\release | Out-Null
-          Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/c-smile/sciter-sdk/master/bin.win/x64/sciter.dll -OutFile target\release\sciter.dll
-          Copy-Item target\release\sciter.dll . -Force
+          cargo install flutter_rust_bridge_codegen --version ${{ steps.versions.outputs.bridge_version }} --features uuid --locked
+          Push-Location flutter
+          flutter pub get
+          Pop-Location
+          flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --llvm-path "$env:LLVM_ROOT"
 
-      - name: 9. Compilar executável Windows x64 (Release)
+      - name: 11. Compilar cliente Flutter Windows x64 completo + empacotamento portátil (.exe único)
         env:
           VCPKG_ROOT: C:\vcpkg
           VCPKG_DEFAULT_TRIPLET: x64-windows-static
         run: |
-          Write-Host "LIBCLANG_PATH=$env:LIBCLANG_PATH | VCPKG_ROOT=$env:VCPKG_ROOT"
-          cargo build --release --target x86_64-pc-windows-msvc
+          python build.py --portable --flutter
 
-      - name: 10. Preparar pacote executável "Suporte Órion Tecnologia.exe"
+      - name: 12. Preparar executável único "Suporte Órion Tecnologia.exe"
         run: |
           New-Item -ItemType Directory -Force -Path dist_orion | Out-Null
-          $builtExe = "target\x86_64-pc-windows-msvc\release\rustdesk.exe"
-          if (Test-Path $builtExe) {
-            Copy-Item $builtExe "dist_orion\Suporte Órion Tecnologia.exe"
-            Copy-Item target\release\sciter.dll "dist_orion\sciter.dll"
+          $installerExe = Get-ChildItem -Path . -Filter "rustdesk-*-install.exe" | Select-Object -First 1
+          if ($installerExe) {
+            Copy-Item $installerExe.FullName "dist_orion\Suporte Órion Tecnologia.exe" -Force
+            Write-Host "Executável único gerado: $($installerExe.Name) -> dist_orion\Suporte Órion Tecnologia.exe"
           } else {
-            Write-Error "Executável não encontrado em $builtExe"
+            Write-Error "Executável portátil rustdesk-*-install.exe não encontrado após build.py"
             exit 1
           }
 
-      - name: 11. Publicar Executável na aba Artifacts do GitHub
+      - name: 13. Publicar Executável na aba Artifacts do GitHub
         uses: actions/upload-artifact@v4
         with:
           name: Suporte-Orion-Tecnologia-Windows-x64
-          path: |
-            dist_orion\Suporte Órion Tecnologia.exe
-            dist_orion\sciter.dll
+          path: dist_orion\Suporte Órion Tecnologia.exe
           retention-days: 90
