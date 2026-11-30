@@ -64,6 +64,14 @@ jobs:
       - name: 4. Aplicar identidade visual e ícones Suporte Órion Tecnologia
         run: |
           python orion_branding/customize_orion.py
+          git checkout -- flutter\windows\runner\Runner.rc
+          $rc = Get-Content "flutter\windows\runner\Runner.rc" -Raw
+          $rc = "#pragma code_page(65001)`r`n" + $rc
+          $rc = $rc -replace 'VALUE "CompanyName",\s*"[^"]*"', 'VALUE "CompanyName", "Órion Tecnologia\0"'
+          $rc = $rc -replace 'VALUE "FileDescription",\s*"[^"]*"', 'VALUE "FileDescription", "Suporte Órion Tecnologia\0"'
+          $rc = $rc -replace 'VALUE "ProductName",\s*"[^"]*"', 'VALUE "ProductName", "Suporte Órion Tecnologia\0"'
+          $rc = $rc -replace 'VALUE "LegalCopyright",\s*"[^"]*"', 'VALUE "LegalCopyright", "Copyright (C) Órion Tecnologia. Todos os direitos reservados.\0"'
+          Set-Content -Path "flutter\windows\runner\Runner.rc" -Value $rc -Encoding utf8NoBOM
           if (Test-Path "res\icon.ico") {
             Copy-Item "res\icon.ico" "flutter\windows\runner\resources\app_icon.ico" -Force
             Copy-Item "res\icon.ico" "res\tray-icon.ico" -Force
