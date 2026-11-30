@@ -140,17 +140,30 @@ jobs:
           VCPKG_ROOT: C:\vcpkg
           VCPKG_DEFAULT_TRIPLET: x64-windows-static
         run: |
-          python build.py --portable --flutter
+          cargo build --locked --features flutter --lib --release
+          Push-Location flutter
+          flutter build windows --release
+          Pop-Location
+          if (Test-Path "target\release\deps\dylib_virtual_display.dll") {
+            Copy-Item "target\release\deps\dylib_virtual_display.dll" "flutter\build\windows\x64\runner\Release\" -Force
+          }
+          if (Test-Path "target\release\librustdesk.dll") {
+            Copy-Item "target\release\librustdesk.dll" "flutter\build\windows\x64\runner\Release\" -Force
+          }
+          Push-Location libs\portable
+          pip3 install -r requirements.txt
+          python .\generate.py -f ..\..\flutter\build\windows\x64\runner\Release -o . -e ..\..\flutter\build\windows\x64\runner\Release\rustdesk.exe
+          Pop-Location
 
       - name: 12. Preparar executável único "Suporte Órion Tecnologia.exe"
         run: |
           New-Item -ItemType Directory -Force -Path dist_orion | Out-Null
-          $installerExe = Get-ChildItem -Path . -Filter "rustdesk-*-install.exe" | Select-Object -First 1
-          if ($installerExe) {
-            Copy-Item $installerExe.FullName "dist_orion\Suporte Órion Tecnologia.exe" -Force
-            Write-Host "Executável único gerado: $($installerExe.Name) -> dist_orion\Suporte Órion Tecnologia.exe"
+          $packerExe = Get-ChildItem -Path . -Recurse -Filter "rustdesk-portable-packer.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($packerExe) {
+            Copy-Item $packerExe.FullName "dist_orion\Suporte Órion Tecnologia.exe" -Force
+            Write-Host "Executável único gerado: $($packerExe.FullName) -> dist_orion\Suporte Órion Tecnologia.exe"
           } else {
-            Write-Error "Executável portátil rustdesk-*-install.exe não encontrado após build.py"
+            Write-Error "Executável portátil rustdesk-portable-packer.exe não encontrado após generate.py"
             exit 1
           }
 
