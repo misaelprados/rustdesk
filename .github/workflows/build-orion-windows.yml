@@ -87,7 +87,15 @@ jobs:
           $logoWidget = "Expanded(child: Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 20), child: Image.asset('assets/orion_logo.png', fit: BoxFit.contain, height: 88))))"
           $homeDart = $homeDart.Replace("Expanded(child: Container())", $logoWidget)
           Set-Content -Path "flutter\lib\desktop\pages\desktop_home_page.dart" -Value $homeDart -Encoding utf8NoBOM
-          Get-Item "res\icon.ico", "flutter\windows\runner\resources\app_icon.ico" | Select-Object FullName, Length
+          Get-ChildItem -Path "flutter\windows\runner", "libs\portable", "res" -Include "*.manifest", "build.rs" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+            $txt = Get-Content $_.FullName -Raw
+              if ($txt -match 'asInvoker') {
+                  $txt = $txt -replace 'asInvoker', 'requireAdministrator'
+                    Set-Content -Path $_.FullName -Value $txt -Encoding utf8NoBOM
+                        Write-Host "Atualizado para requireAdministrator: $($_.FullName)"
+                        }
+                        }
+                        Get-Item "res\icon.ico", "flutter\windows\runner\resources\app_icon.ico" | Select-Object FullName, Length
 
       - name: 5. Configurar Rust Toolchain (x86_64-pc-windows-msvc)
         uses: dtolnay/rust-toolchain@stable
