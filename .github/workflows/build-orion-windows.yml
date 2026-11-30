@@ -80,6 +80,13 @@ jobs:
             Copy-Item "orion_branding\app_icon_simbolo_compacto.ico" "res\tray-icon.ico" -Force
             Copy-Item "orion_branding\app_icon_simbolo_compacto.ico" "flutter\windows\runner\resources\app_icon.ico" -Force
           }
+          if (Test-Path "res\logo.png") {
+            Copy-Item "res\logo.png" "flutter\assets\orion_logo.png" -Force
+          }
+          $homeDart = Get-Content "flutter\lib\desktop\pages\desktop_home_page.dart" -Raw
+          $logoWidget = "Expanded(child: Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 20), child: Image.asset('assets/orion_logo.png', fit: BoxFit.contain, height: 88))))"
+          $homeDart = $homeDart.Replace("Expanded(child: Container())", $logoWidget)
+          Set-Content -Path "flutter\lib\desktop\pages\desktop_home_page.dart" -Value $homeDart -Encoding utf8NoBOM
           Get-Item "res\icon.ico", "flutter\windows\runner\resources\app_icon.ico" | Select-Object FullName, Length
 
       - name: 5. Configurar Rust Toolchain (x86_64-pc-windows-msvc)
