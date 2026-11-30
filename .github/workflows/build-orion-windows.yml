@@ -84,8 +84,17 @@ jobs:
             Copy-Item "res\logo.png" "flutter\assets\orion_logo.png" -Force
           }
           $homeDart = Get-Content "flutter\lib\desktop\pages\desktop_home_page.dart" -Raw
-          $logoWidget = "Expanded(child: Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 20), child: Image.asset('assets/orion_logo.png', fit: BoxFit.contain, height: 88))))"
+          $logoWidget = "Expanded(child: Center(child: Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 10), child: Image.asset('assets/orion_logo.png', width: double.infinity, fit: BoxFit.contain))))"
           $homeDart = $homeDart.Replace("Expanded(child: Container())", $logoWidget)
+          $homeDart = $homeDart.Replace("{double marginTop = 20.0,", "{double marginTop = 10.0,")
+          $homeDart = $homeDart.Replace("padding: EdgeInsets.all(20),", "padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),")
+          $homeDart = $homeDart.Replace("height: 1.5,", "height: 1.25,")
+          $homeDart = $homeDart.Replace("fontSize: 13),", "fontSize: 10.5),")
+          $homeDart = $homeDart.Replace(").marginOnly(bottom: 20)", ").marginOnly(bottom: 8)")
+          $homeDart = $homeDart.Replace("width: 150,", "width: 110,")
+          $homeDart = $homeDart.Replace("padding: 8,", "padding: 4,")
+          $homeDart = $homeDart.Replace("textSize: 20,", "textSize: 13,")
+          $homeDart = $homeDart.Replace("radius: 10,", "radius: 6,")
           Set-Content -Path "flutter\lib\desktop\pages\desktop_home_page.dart" -Value $homeDart -Encoding utf8NoBOM
           Get-ChildItem -Path "flutter\windows\runner", "libs\portable", "res" -Include "*.manifest", "build.rs" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
             $txt = Get-Content $_.FullName -Raw
